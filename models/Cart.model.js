@@ -1,5 +1,4 @@
 const mongoose = require("mongoose")
-const { type } = require("node:os")
 
 const cartItemSchema = new mongoose.Schema({
     product:{
@@ -26,7 +25,7 @@ const cartItemSchema = new mongoose.Schema({
     }
 })
 
-const cartSchema = mongoose.Schema({
+const cartSchema = new mongoose.Schema({
     user:{
         type: mongoose.Schema.Types.ObjectId,
         ref: "users",
