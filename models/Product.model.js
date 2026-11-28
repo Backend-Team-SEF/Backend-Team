@@ -1,13 +1,13 @@
-const mongoose = require("mongoose")
-const slugify = require("slugify")
+const mongoose = require("mongoose");
+const slugify = require("slugify");
 
 const reviewSchema = new mongoose.Schema(
     {
-        user: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: "users",
-            required: true
-        },
+       user: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
+    required: true
+},
         name: {
             type: String,
             required: true
@@ -24,7 +24,7 @@ const reviewSchema = new mongoose.Schema(
         }
     },
     { timestamps: true }
-)
+);
 
 const productSchema = new mongoose.Schema(
     {
@@ -119,35 +119,41 @@ const productSchema = new mongoose.Schema(
             type: Boolean,
             default: true
         },
-        createdBy: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: "users",
-            required: true
+       createdBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+        required: true
         }
     },
     { timestamps: true }
-)
+);
 
 productSchema.pre("save", async function () {
     if (this.isModified("name")) {
-        this.slug = slugify(this.name, { lower: true, strict: true })
+        this.slug = slugify(this.name, { lower: true, strict: true });
     }
-})
+});
 
 productSchema.methods.calcAverageRating = function () {
     if (!this.reviews || this.reviews.length === 0) {
-        this.averageRating = 0
-        this.numReviews = 0
+        this.averageRating = 0;
+        this.numReviews = 0;
     } else {
-        const sum = this.reviews.reduce((acc, item) => acc + item.rating, 0)
-        this.averageRating = Number((sum / this.reviews.length).toFixed(1))
-        this.numReviews = this.reviews.length
+        const sum = this.reviews.reduce((acc, item) => acc + item.rating, 0);
+        this.averageRating = Number((sum / this.reviews.length).toFixed(1));
+        this.numReviews = this.reviews.length;
     }
-}
+};
 
-productSchema.index({ name: "text", description: "text", brand: "text" })
-productSchema.index({ category: 1, brand: 1, price: 1, averageRating: -1 })
 
-const Product = mongoose.model("Product", productSchema)
+productSchema.index({ name: "text", description: "text", brand: "text" });
+productSchema.index({ category: 1, brand: 1, price: 1, averageRating: -1 });
+productSchema.index({ category: 1 });
+productSchema.index({ brand: 1 });
+productSchema.index({ price: 1 });
+productSchema.index({ averageRating: -1 });
+productSchema.index({ createdAt: -1 });
 
-module.exports = Product
+const Product = mongoose.models.Product || mongoose.model("Product", productSchema);
+
+module.exports = Product;

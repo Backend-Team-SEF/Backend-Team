@@ -14,7 +14,7 @@ const sanitize = (user) => {
     return obj
 }
 
-const isAdmin = (user) => user.role === "Admin"
+const isAdmin = (user) => user?.role?.toLowerCase() === "admin"
 
 const userController = {
     getMe: async (req, res) => {

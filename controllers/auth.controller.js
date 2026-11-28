@@ -1,57 +1,58 @@
-const User = require("../models/User.model")
-const bcrypt = require("bcryptjs")
-const jwt = require("jsonwebtoken")
+const User = require("../models/User.model");
+const jwt = require("jsonwebtoken");
 
 const authController = {
     register: async (req, res) => {
         try {
-            const checkemail = await User.findOne({ email: req.body.email })
+            const checkemail = await User.findOne({ email: req.body.email.toLowerCase() });
             if (checkemail) {
-                return res.status(409).send({ message: "Email is belonging to anthor user " })
+                return res.status(409).send({ message: "Email already belongs to another user" });
             }
-            const user = new User(req.body)
-            await user.save()
-            res.status(201).send({ message: "Account Created Successfully !!" })
+            const user = new User(req.body);
+            await user.save();
+            return res.status(201).send({ message: "Account created successfully" });
+        } catch (err) {
+            return res.status(500).send({ message: err.message });
         }
-        catch (err) {
-            res.send(err)
-        }
-
     },
+
     login: async (req, res) => {
         try {
-            const user = await User.findOne({ email: req.body.email })
+            const user = await User.findOne({ email: req.body.email.toLowerCase() });
             if (!user) {
-                return res.status(401).send("You Entered Wrong E-mail")
+                return res.status(401).send({ message: "Invalid email or password" });
             }
-            const isMatch = await user.comparePassword(req.body.password)
+            const isMatch = await user.comparePassword(req.body.password);
             if (!isMatch) {
-                return res.status(401).send("You Entered Wrong Password")
+                return res.status(401).send({ message: "Invalid email or password" });
             }
-            const secritKey = process.env.SECRET_KEY
-            const token = await jwt.sign({ id: user._id }, secritKey) //////////Creation of Token 
-            res.cookie("access_token", `Bearer ${token}`, {
-                maxAge: 1000 * 60 * 60 * 24 * 2,
-                httpOnly: true,
-            })
-            user.tokens.push(token)
-            await user.save()
-            res.status(202).send({ message: "you Are Welcome" })
 
-        } catch (error) {
-            return res.status(500).send({
-                message: error.message
+            const secretKey = process.env.JWT_SECRET || process.env.SECRET_KEY;
+            const expiresIn = process.env.JWT_EXPIRE || "7d";
+            const token = jwt.sign({ id: user._id }, secretKey, { expiresIn });
+
+            res.cookie("access_token", `Bearer ${token}`, {
+                maxAge: 1000 * 60 * 60 * 24 * 7,
+                httpOnly: true,
+                secure: process.env.NODE_ENV === "production",
+                sameSite: "lax",
             });
+            user.tokens.push(token);
+            await user.save();
+            return res.status(200).send({ message: "Login successful", token });
+        } catch (error) {
+            return res.status(500).send({ message: error.message });
         }
     },
+
     logout: async (req, res) => {
         try {
-            res.cookie("access_token", " ", { maxAge: 0 })
-            res.status(202).send({ message: "logout Successfully" })
+            res.clearCookie("access_token");
+            return res.status(200).send({ message: "Logout successful" });
         } catch (error) {
-            res.status(500).send({ message: error.message })
+            return res.status(500).send({ message: error.message });
         }
-    }
-}
+    },
+};
 
-module.exports = authController
+module.exports = authController;
