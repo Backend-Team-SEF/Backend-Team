@@ -42,9 +42,6 @@
       "name": "Orders"
     },
     {
-      "name": "Payments"
-    },
-    {
       "name": "Admin"
     }
   ],
@@ -1291,121 +1288,25 @@
         ]
       }
     },
-    "/wishlists": {
-      "get": {
-        "tags": [
-          "Wishlist"
-        ],
-        "summary": "Get my wishlist",
-        "responses": {
-          "200": {
-            "description": "Success"
-          },
-          "400": {
-            "description": "Validation error"
-          },
-          "401": {
-            "description": "Not logged in"
-          }
-        },
-        "security": [
-          {
-            "cookieAuth": []
-          }
-        ]
-      }
-    },
-    "/wishlists/{productId}": {
-      "post": {
-        "tags": [
-          "Wishlist"
-        ],
-        "summary": "Add a product to wishlist",
-        "responses": {
-          "200": {
-            "description": "Success"
-          },
-          "400": {
-            "description": "Validation error"
-          },
-          "401": {
-            "description": "Not logged in"
-          },
-          "201": {
-            "description": "Created"
-          }
-        },
-        "security": [
-          {
-            "cookieAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "productId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ]
-      },
-      "delete": {
-        "tags": [
-          "Wishlist"
-        ],
-        "summary": "Remove a product from wishlist",
-        "responses": {
-          "200": {
-            "description": "Success"
-          },
-          "400": {
-            "description": "Validation error"
-          },
-          "401": {
-            "description": "Not logged in"
-          }
-        },
-        "security": [
-          {
-            "cookieAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "productId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ]
-      }
-    },
     "/wishlists/clear": {
       "delete": {
         "tags": [
           "Wishlist"
         ],
         "summary": "Clear my wishlist",
-        "responses": {
-          "200": {
-            "description": "Success"
-          },
-          "400": {
-            "description": "Validation error"
-          },
-          "401": {
-            "description": "Not logged in"
-          }
-        },
         "security": [
           {
             "cookieAuth": []
           }
-        ]
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        }
       }
     },
     "/orders": {
@@ -1413,19 +1314,16 @@
         "tags": [
           "Orders"
         ],
-        "summary": "Create an order from the cart (Transaction)",
+        "summary": "Create an order from the cart (Mongoose Transaction). With paymentMethod=stripe returns clientSecret + transactionId",
         "responses": {
-          "200": {
-            "description": "Success"
+          "201": {
+            "description": "Order created (stripe: includes clientSecret and transactionId)"
           },
           "400": {
-            "description": "Validation error"
+            "description": "Empty cart / insufficient stock / validation error"
           },
           "401": {
             "description": "Not logged in"
-          },
-          "201": {
-            "description": "Created"
           }
         },
         "security": [
@@ -1439,9 +1337,18 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "required": [
+                  "shippingAddress"
+                ],
                 "properties": {
                   "shippingAddress": {
                     "type": "object",
+                    "required": [
+                      "fullName",
+                      "phone",
+                      "address",
+                      "city"
+                    ],
                     "properties": {
                       "fullName": {
                         "type": "string"
@@ -1454,17 +1361,21 @@
                       },
                       "city": {
                         "type": "string"
+                      },
+                      "country": {
+                        "type": "string"
+                      },
+                      "postalCode": {
+                        "type": "string"
                       }
-                    },
-                    "example": {
-                      "fullName": "Ahmed Ali",
-                      "phone": "01012345678",
-                      "address": "12 El-Nasr St",
-                      "city": "Zagazig"
                     }
                   },
                   "paymentMethod": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                      "cash",
+                      "stripe"
+                    ]
                   },
                   "customerNote": {
                     "type": "string"
@@ -1549,7 +1460,7 @@
         "tags": [
           "Orders"
         ],
-        "summary": "Cancel my order (stock is returned)",
+        "summary": "Cancel my order (Transaction, restores product stock)",
         "responses": {
           "200": {
             "description": "Success"
@@ -1583,13 +1494,10 @@
         "tags": [
           "Orders"
         ],
-        "summary": "All orders (Admin)",
+        "summary": "All orders with filters + pagination (Admin)",
         "responses": {
           "200": {
             "description": "Success"
-          },
-          "400": {
-            "description": "Validation error"
           },
           "401": {
             "description": "Not logged in"
@@ -1624,6 +1532,27 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "paymentStatus",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "startDate",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "endDate",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ]
       }
@@ -1633,19 +1562,19 @@
         "tags": [
           "Orders"
         ],
-        "summary": "Any order details (Admin)",
+        "summary": "Full order details incl. customer data (Admin)",
         "responses": {
           "200": {
             "description": "Success"
-          },
-          "400": {
-            "description": "Validation error"
           },
           "401": {
             "description": "Not logged in"
           },
           "403": {
             "description": "Admin only"
+          },
+          "404": {
+            "description": "Not found"
           }
         },
         "security": [
@@ -1670,7 +1599,7 @@
         "tags": [
           "Orders"
         ],
-        "summary": "Change order status + email (Admin)",
+        "summary": "Update order status + adminNote and email the customer (Admin)",
         "responses": {
           "200": {
             "description": "Success"
@@ -1683,6 +1612,9 @@
           },
           "403": {
             "description": "Admin only"
+          },
+          "404": {
+            "description": "Not found"
           }
         },
         "security": [
@@ -1706,80 +1638,31 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "required": [
+                  "status"
+                ],
                 "properties": {
                   "status": {
+                    "type": "string",
+                    "enum": [
+                      "confirmed",
+                      "processing",
+                      "shipped",
+                      "delivered",
+                      "cancelled",
+                      "returned"
+                    ]
+                  },
+                  "adminNote": {
                     "type": "string"
                   }
                 },
                 "example": {
-                  "status": "shipped"
+                  "status": "shipped",
+                  "adminNote": "Handed to courier"
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "/payments/create-payment-intent": {
-      "post": {
-        "tags": [
-          "Payments"
-        ],
-        "summary": "Create a Stripe PaymentIntent",
-        "responses": {
-          "200": {
-            "description": "Success"
-          },
-          "400": {
-            "description": "Validation error"
-          },
-          "401": {
-            "description": "Not logged in"
-          },
-          "201": {
-            "description": "Created"
-          }
-        },
-        "security": [
-          {
-            "cookieAuth": []
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "orderId": {
-                    "type": "string"
-                  }
-                },
-                "example": {
-                  "orderId": "<orderId>"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/payments/webhook": {
-      "post": {
-        "tags": [
-          "Payments"
-        ],
-        "summary": "Stripe webhook (called by Stripe only)",
-        "responses": {
-          "200": {
-            "description": "Success"
-          },
-          "400": {
-            "description": "Validation error"
-          },
-          "201": {
-            "description": "Created"
           }
         }
       }
@@ -1922,6 +1805,127 @@
             "cookieAuth": []
           }
         ]
+      }
+    },
+    "/wishlists/my": {
+      "get": {
+        "tags": [
+          "Wishlist"
+        ],
+        "summary": "Get my wishlist",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        }
+      }
+    },
+    "/wishlists/add/{productId}": {
+      "post": {
+        "tags": [
+          "Wishlist"
+        ],
+        "summary": "Add a product to wishlist",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/wishlists/remove/{productId}": {
+      "delete": {
+        "tags": [
+          "Wishlist"
+        ],
+        "summary": "Remove a product from wishlist",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/orders/webhook": {
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Stripe webhook (raw body, called by Stripe only). Sets paymentStatus to paid/failed",
+        "parameters": [
+          {
+            "name": "stripe-signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Event received"
+          },
+          "400": {
+            "description": "Invalid signature"
+          }
+        }
       }
     }
   }
