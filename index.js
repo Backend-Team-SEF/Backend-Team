@@ -9,6 +9,11 @@ require("./DB/connection")
 app.use(express.json())
 app.use("/api", routers)
 
+const cartRouter = require("./routes/cart.route")
+app.use("/carts" , cartRouter)
+
+const wishlistRouter = require("./routes/wishlist.route");
+app.use("/wishlists", wishlistRouter);
 
 app.listen(port, () => {
     console.log(`server run on port ${port} Successfully`)
