@@ -28,7 +28,7 @@ const addUserSchema = joi.object({
     email: joi.string().email().required(),
     password: passwordRule.required(),
     phone: joi.string().pattern(phonePattern).required(),
-    role: joi.string().valid("Admin", "customer")
+    role: joi.string().valid("admin", "Admin", "customer")
 })
 
 module.exports = {

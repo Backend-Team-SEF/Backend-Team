@@ -1,4 +1,9 @@
-const joi = require("joi")
+const joi = require("joi");
+
+const stringOrArray = joi.alternatives().try(
+    joi.array().items(joi.string().trim()),
+    joi.string().trim().allow("")
+);
 
 const createProductSchema = joi.object({
     name: joi.string().trim().max(200).required(),
@@ -11,16 +16,16 @@ const createProductSchema = joi.object({
     images: joi.array().items(
         joi.object({
             public_id: joi.string().required(),
-            url: joi.string().required()
+            url: joi.string().required(),
         })
     ),
     category: joi.string().trim().required(),
     subcategory: joi.string().trim().allow(""),
     brand: joi.string().trim().allow(""),
-    tags: joi.array().items(joi.string().trim()),
+    tags: stringOrArray,
     featured: joi.boolean(),
-    isActive: joi.boolean()
-})
+    isActive: joi.boolean(),
+});
 
 const updateProductSchema = joi.object({
     name: joi.string().trim().max(200),
@@ -33,25 +38,25 @@ const updateProductSchema = joi.object({
     images: joi.array().items(
         joi.object({
             public_id: joi.string().required(),
-            url: joi.string().required()
+            url: joi.string().required(),
         })
     ),
-    deletedImages: joi.array().items(joi.string().trim()),
+    deletedImages: stringOrArray,
     category: joi.string().trim(),
     subcategory: joi.string().trim().allow(""),
     brand: joi.string().trim().allow(""),
-    tags: joi.array().items(joi.string().trim()),
+    tags: stringOrArray,
     featured: joi.boolean(),
-    isActive: joi.boolean()
-}).min(1)
+    isActive: joi.boolean(),
+});
 
 const reviewSchema = joi.object({
     rating: joi.number().min(1).max(5).required(),
-    comment: joi.string().trim().required()
-})
+    comment: joi.string().trim().required(),
+});
 
 module.exports = {
     createProductSchema,
     updateProductSchema,
-    reviewSchema
-}
+    reviewSchema,
+};

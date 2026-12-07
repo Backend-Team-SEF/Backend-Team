@@ -1,56 +1,54 @@
-const User = require("../models/User.model")
-const jwt = require("jsonwebtoken")
-
+const User = require("../models/User.model");
+const jwt = require("jsonwebtoken");
 
 const authintication = async (req, res, next) => {
-  try{  const token = req?.cookies?.access_token?.split(" ")[1]
-    if (!token) {
-        const authHeader = req.headers.authorization
-          if (authHeader?.startsWith("Bearer ")) {
-        token = authHeader.split(" ")[1];
-      }
-    }
-    else{
-        return res.status(401).send({ message: "token is requierd" })
-    }
-    const decode = jwt.verify(token, process.env.SECRET_KEY)
-    if (!decode) {
-        return res.status(401).send({ message: "token is requierd" })
-    }
-    const user = await User.findById(decode.id)
-    if (!user) {
-        return res.status(401).send({ message: "UN Authorized User" })
-    }
-    delete user.password
-    delete user.tokens
-    req.user = user
-    next()}
-    catch(error){
-         res.status(401).send({ message: error.message })
-    }
-}
-
-const AminAuthintication = async (req, res, next) => {
     try {
-        authintication(req, res, () => {
-            if (!req.user) {
-                return res.status(401).send({ message: "UN Authorized User" })
+        let token = req?.cookies?.access_token?.split(" ")[1];
+        if (!token) {
+            const authHeader = req.headers.authorization;
+            if (authHeader?.startsWith("Bearer ")) {
+                token = authHeader.split(" ")[1];
             }
-            if (req.user.role !== "Admin") {
-                return res.status(403).send({ message: "Access denied. Admin only" })
-            }
-            next()
-        })
+        }
+        if (!token) {
+            return res.status(401).send({
+                success: false,
+                message: "Token is required",
+            });
+        }
+
+        const secretKey = process.env.JWT_SECRET || process.env.SECRET_KEY;
+        const decode = jwt.verify(token, secretKey);
+        if (!decode) {
+            return res.status(401).send({ message: "Invalid token" });
+        }
+
+        const user = await User.findById(decode.id).select("-password -tokens");
+        if (!user) {
+            return res.status(401).send({ message: "Unauthorized user" });
+        }
+
+        req.user = user;
+        next();
+    } catch (error) {
+        return res.status(401).send({ message: error.message });
     }
-    catch (error) {
-        res.status(500).send({ message: error.message })
-    }
+};
 
-
-
-}
+const AminAuthintication = [
+    authintication,
+    (req, res, next) => {
+        if (req.user?.role?.toLowerCase() !== "admin") {
+            return res.status(403).send({
+                success: false,
+                message: "Access denied. Admin only",
+            });
+        }
+        next();
+    },
+];
 
 module.exports = {
     authintication,
-    AminAuthintication
-}
+    AminAuthintication,
+};
