@@ -6,7 +6,7 @@ const coupons = {
     SAVE20: { discountType: "percentage", discountValue: 20 },
     SAVE50: { discountType: "percentage", discountValue: 50 },
     SAVE80: { discountType: "percentage", discountValue: 80 },
-    OFF50: { discountType: "fixed", discountValue: 50 },
+    OFF50:  { discountType: "fixed",      discountValue: 50 }
 };
 
 exports.getCart = async (req, res, next) => {
@@ -26,8 +26,8 @@ exports.addCart = async (req, res, next) => {
         const { productId, quantity = 1 } = req.body;
         const qty = Number(quantity);
 
-        if (!productId || !Number.isInteger(qty) || qty < 1) {
-            return res.status(400).json({ message: "Valid productId and quantity (>= 1) are required" });
+        if (!qty || qty <= 0) {
+            return res.status(400).json({ message: "Quantity must be greater than 0" });
         }
 
         const product = await Product.findById(productId);
@@ -44,19 +44,17 @@ exports.addCart = async (req, res, next) => {
             cart = await Cart.create({ user: req.user._id, items: [] });
         }
 
-        const effectivePrice = product.discountPrice > 0 ? product.discountPrice : product.price;
-        const itemIndex = cart.items.findIndex((item) => item.product.toString() === productId);
+        let itemIndex = cart.items.findIndex(item => item.product.toString() === productId);
 
         if (itemIndex > -1) {
             cart.items[itemIndex].quantity += qty;
-            cart.items[itemIndex].price = effectivePrice;
         } else {
             cart.items.push({
                 product: productId,
                 name: product.name,
                 image: product.images?.[0]?.url || "",
-                price: effectivePrice,
-                quantity: qty,
+                price: product.price,
+                quantity: qty
             });
         }
 
@@ -67,7 +65,7 @@ exports.addCart = async (req, res, next) => {
         res.status(200).json({
             success: true,
             message: "Added to cart successfully",
-            data: cart,
+            data: cart
         });
     } catch (e) {
         next(e);
@@ -77,10 +75,10 @@ exports.addCart = async (req, res, next) => {
 exports.updateCartItem = async (req, res, next) => {
     try {
         const { productId, quantity } = req.body;
-        const qty = Number(quantity);
+        const newQty = Number(quantity);
 
-        if (!productId || !Number.isInteger(qty) || qty < 1) {
-            return res.status(400).json({ message: "Valid productId and quantity (>= 1) are required" });
+        if (!newQty || newQty <= 0) {
+            return res.status(400).json({ message: "Quantity must be greater than 0" });
         }
 
         const cart = await Cart.findOne({ user: req.user._id });
@@ -88,18 +86,18 @@ exports.updateCartItem = async (req, res, next) => {
             return res.status(404).json({ message: "Cart not found" });
         }
 
-        const itemIndex = cart.items.findIndex((item) => item.product.toString() === productId);
+        const itemIndex = cart.items.findIndex(item => item.product.toString() === productId);
         if (itemIndex === -1) {
             return res.status(404).json({ message: "Item not found in cart" });
         }
+
+        const oldQuantity = cart.items[itemIndex].quantity;
+        const difference = newQty - oldQuantity;
 
         const product = await Product.findById(productId);
         if (!product) {
             return res.status(404).json({ message: "Product not found" });
         }
-
-        const oldQuantity = cart.items[itemIndex].quantity;
-        const difference = qty - oldQuantity;
 
         if (difference > 0 && product.stock < difference) {
             return res.status(400).json({ message: "Insufficient stock for this update" });
@@ -108,28 +106,29 @@ exports.updateCartItem = async (req, res, next) => {
         product.stock -= difference;
         await product.save();
 
-        cart.items[itemIndex].quantity = qty;
+        cart.items[itemIndex].quantity = newQty;
         await cart.save();
 
         res.status(200).json({
             success: true,
             message: "Quantity updated successfully",
-            data: cart,
+            data: cart
         });
     } catch (e) {
         next(e);
     }
 };
 
-exports.removeCartItem = async (req, res, next) => {
+exports.removeFromCart = async (req, res, next) => {
     try {
         const { productId } = req.params;
-        const cart = await Cart.findOne({ user: req.user._id });
+
+        let cart = await Cart.findOne({ user: req.user._id });
         if (!cart) {
             return res.status(404).json({ message: "Cart not found" });
         }
 
-        const itemIndex = cart.items.findIndex((item) => item.product.toString() === productId);
+        const itemIndex = cart.items.findIndex(item => item.product.toString() === productId);
         if (itemIndex === -1) {
             return res.status(404).json({ message: "Item not found in cart" });
         }
@@ -147,7 +146,7 @@ exports.removeCartItem = async (req, res, next) => {
         res.status(200).json({
             success: true,
             message: "Product removed from cart successfully",
-            data: cart,
+            data: cart
         });
     } catch (e) {
         next(e);
@@ -156,13 +155,13 @@ exports.removeCartItem = async (req, res, next) => {
 
 exports.applyCoupon = async (req, res, next) => {
     try {
-        const rawCode = req.body.couponCode || req.body.code;
-        if (!rawCode || typeof rawCode !== "string") {
+        const { couponCode } = req.body;
+        if (!couponCode) {
             return res.status(400).json({ message: "Please provide a coupon code" });
         }
 
-        const formattedCoupon = rawCode.trim().toUpperCase();
-        const validCoupon = coupons[formattedCoupon];
+        const formattingCoupon = couponCode.trim().toUpperCase();
+        const validCoupon = coupons[formattingCoupon];
         if (!validCoupon) {
             return res.status(400).json({ message: "Invalid coupon code" });
         }
@@ -173,16 +172,16 @@ exports.applyCoupon = async (req, res, next) => {
         }
 
         cart.coupon = {
-            code: formattedCoupon,
+            code: formattingCoupon,
             discountType: validCoupon.discountType,
-            discountValue: validCoupon.discountValue,
+            discountValue: validCoupon.discountValue
         };
-        await cart.save();
 
+        await cart.save();
         res.status(200).json({
             success: true,
             message: "Coupon applied successfully",
-            data: cart,
+            data: cart
         });
     } catch (e) {
         next(e);
@@ -202,7 +201,7 @@ exports.removeCoupon = async (req, res, next) => {
         res.status(200).json({
             success: true,
             message: "Coupon removed successfully",
-            data: cart,
+            data: cart
         });
     } catch (e) {
         next(e);
@@ -231,7 +230,7 @@ exports.clearCart = async (req, res, next) => {
         res.status(200).json({
             success: true,
             message: "Cart cleared successfully",
-            data: cart,
+            data: cart
         });
     } catch (e) {
         next(e);

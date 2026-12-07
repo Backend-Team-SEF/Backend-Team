@@ -3,14 +3,12 @@ const router = express.Router();
 const cartController = require("../controllers/cart.controller");
 const { authintication } = require("../middleware/authintication.middleware");
 
-router.use(authintication);
-
-router.get("/", cartController.getCart);
-router.post("/items", cartController.addCart);
-router.patch("/items", cartController.updateCartItem);
-router.delete("/items/:productId", cartController.removeCartItem);
-router.post("/coupon", cartController.applyCoupon);
-router.delete("/coupon", cartController.removeCoupon);
-router.delete("/clear", cartController.clearCart);
+router.get("/", authintication, cartController.getCart);
+router.post("/items", authintication, cartController.addCart);
+router.patch("/items", authintication, cartController.updateCartItem);
+router.delete("/items/:productId", authintication, cartController.removeFromCart);
+router.post("/coupon", authintication, cartController.applyCoupon);
+router.delete("/coupon", authintication, cartController.removeCoupon);
+router.delete("/clear", authintication, cartController.clearCart);
 
 module.exports = router;

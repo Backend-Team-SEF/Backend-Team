@@ -6,6 +6,8 @@ const cookieParser = require("cookie-parser");
 const swaggerUi = require("swagger-ui-express");
 const swaggerDocument = require("./docs/swagger.json");
 const routers = require("./routes/index.route");
+const cartRouter = require("./routes/cart.route");
+const wishlistRouter = require("./routes/wishlist.route");
 const { notFound, errorHandler } = require("./middleware/error.middleware");
 
 require("./DB/connection");
@@ -25,6 +27,8 @@ app.get("/", (req, res) => {
 
 app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 app.use("/api", routers);
+app.use("/carts", cartRouter);
+app.use("/wishlists", wishlistRouter);
 
 app.use(notFound);
 app.use(errorHandler);
