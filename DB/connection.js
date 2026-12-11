@@ -1,23 +1,39 @@
 const mongoose = require("mongoose");
 require("dotenv").config();
 
-const mongoUri =
-    process.env.MONGO_URI ||
-    process.env.DB_CONNECTION_URL ||
-    process.env.DB_URL;
+let cachedPromise = null;
 
 const connectDB = async () => {
-    try {
-        if (!mongoUri) {
-            throw new Error("MongoDB URI is not configured in .env (MONGO_URI)");
-        }
-        await mongoose.connect(mongoUri);
-        console.log("Database Connected Successfully");
-    } catch (error) {
-        console.error("Database connection failed:", error.message);
+    if (mongoose.connection.readyState === 1) {
+        return mongoose.connection;
     }
-};
 
-connectDB();
+    const mongoUri =
+        process.env.MONGO_URI ||
+        process.env.DB_CONNECTION_URL ||
+        process.env.DB_URL;
+
+    if (!mongoUri) {
+        throw new Error("MongoDB URI is not configured in .env (MONGO_URI)");
+    }
+
+    if (!cachedPromise) {
+        cachedPromise = mongoose
+            .connect(mongoUri, {
+                serverSelectionTimeoutMS: 10000,
+            })
+            .then((conn) => {
+                console.log("Database Connected Successfully");
+                return conn.connection;
+            })
+            .catch((error) => {
+                cachedPromise = null;
+                console.error("Database connection failed:", error.message);
+                throw error;
+            });
+    }
+
+    return cachedPromise;
+};
 
 module.exports = connectDB;

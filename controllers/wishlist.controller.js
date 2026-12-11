@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Wishlist = require("../models/Wishlist.model");
 const Product = require("../models/Product.model");
 
@@ -11,7 +12,7 @@ exports.getWishlist = async (req, res, next) => {
         res.status(200).json({
             success: true,
             count: wishlist.products.length,
-            data: wishlist
+            data: wishlist,
         });
     } catch (e) {
         next(e);
@@ -20,9 +21,9 @@ exports.getWishlist = async (req, res, next) => {
 
 exports.addToWishlist = async (req, res, next) => {
     try {
-        const { productId } = req.body;
-        if (!productId) {
-            return res.status(400).json({ message: "Please provide a productId" });
+        const productId = req.params.productId || req.body?.productId;
+        if (!productId || !mongoose.isValidObjectId(productId)) {
+            return res.status(400).json({ message: "Please provide a valid productId" });
         }
 
         const product = await Product.findById(productId);
@@ -36,7 +37,7 @@ exports.addToWishlist = async (req, res, next) => {
         }
 
         const alreadyExists = wishlist.products.some(
-            item => (item._id || item).toString() === productId
+            (item) => (item._id || item).toString() === productId
         );
 
         if (alreadyExists) {
@@ -51,7 +52,7 @@ exports.addToWishlist = async (req, res, next) => {
             success: true,
             message: "Added to wishlist successfully",
             count: wishlist.products.length,
-            data: wishlist
+            data: wishlist,
         });
     } catch (e) {
         next(e);
@@ -61,6 +62,9 @@ exports.addToWishlist = async (req, res, next) => {
 exports.removeFromWishlist = async (req, res, next) => {
     try {
         const { productId } = req.params;
+        if (!mongoose.isValidObjectId(productId)) {
+            return res.status(400).json({ message: "Invalid productId" });
+        }
 
         const wishlist = await Wishlist.findOne({ user: req.user._id });
         if (!wishlist) {
@@ -68,7 +72,7 @@ exports.removeFromWishlist = async (req, res, next) => {
         }
 
         const itemIndex = wishlist.products.findIndex(
-            item => (item._id || item).toString() === productId
+            (item) => (item._id || item).toString() === productId
         );
 
         if (itemIndex === -1) {
@@ -83,7 +87,7 @@ exports.removeFromWishlist = async (req, res, next) => {
             success: true,
             message: "Removed from wishlist successfully",
             count: wishlist.products.length,
-            data: wishlist
+            data: wishlist,
         });
     } catch (e) {
         next(e);
@@ -104,7 +108,7 @@ exports.clearWishlist = async (req, res, next) => {
             success: true,
             message: "Wishlist cleared successfully",
             count: 0,
-            data: wishlist
+            data: wishlist,
         });
     } catch (e) {
         next(e);

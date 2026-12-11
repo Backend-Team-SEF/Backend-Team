@@ -82,6 +82,7 @@ const orderSchema = new mongoose.Schema(
         },
         totalPrice: {
             type: Number,
+            required: true,
             default: 0,
             min: 0,
         },
@@ -107,12 +108,22 @@ const orderSchema = new mongoose.Schema(
     { timestamps: true }
 );
 
-orderSchema.pre("save", function () {
-    this.totalPrice =
+orderSchema.pre("validate", function () {
+    const rawTotal =
         (this.subtotal || 0) +
         (this.shippingFee || 0) +
         (this.tax || 0) -
         (this.discount || 0);
+    this.totalPrice = Math.max(0, Math.round(rawTotal * 100) / 100);
+});
+
+orderSchema.pre("save", function () {
+    const rawTotal =
+        (this.subtotal || 0) +
+        (this.shippingFee || 0) +
+        (this.tax || 0) -
+        (this.discount || 0);
+    this.totalPrice = Math.max(0, Math.round(rawTotal * 100) / 100);
 
     if (this.status === "delivered" && !this.deliveredAt) {
         this.deliveredAt = new Date();

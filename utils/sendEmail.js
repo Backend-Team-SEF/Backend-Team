@@ -5,6 +5,8 @@ const emailPort = Number(process.env.EMAIL_PORT || process.env.SMTP_PORT || 587)
 const emailUser = process.env.EMAIL_USER || process.env.SMTP_USER;
 const emailPass = process.env.EMAIL_PASS || process.env.SMTP_PASS;
 
+const isSmtpConfigured = Boolean(emailHost && emailUser && emailPass);
+
 const transporter = nodemailer.createTransport({
     host: emailHost,
     port: emailPort,
@@ -15,7 +17,7 @@ const transporter = nodemailer.createTransport({
     },
 });
 
-if (emailHost && emailUser && emailPass) {
+if (isSmtpConfigured && !process.env.VERCEL) {
     transporter
         .verify()
         .then(() => console.log("SMTP Ready"))
@@ -23,6 +25,7 @@ if (emailHost && emailUser && emailPass) {
 }
 
 const sendOtpEmail = async (email, otp) => {
+    if (!isSmtpConfigured) return null;
     return transporter.sendMail({
         from: process.env.EMAIL_FROM || emailUser,
         to: email,
@@ -32,6 +35,7 @@ const sendOtpEmail = async (email, otp) => {
 };
 
 const sendResetPasswordEmail = async (email, resetLink) => {
+    if (!isSmtpConfigured) return null;
     return transporter.sendMail({
         from: process.env.EMAIL_FROM || emailUser,
         to: email,
@@ -40,4 +44,80 @@ const sendResetPasswordEmail = async (email, resetLink) => {
     });
 };
 
-module.exports = { sendOtpEmail, sendResetPasswordEmail };
+const sendOrderConfirmationEmail = async (email, order) => {
+    if (!isSmtpConfigured || !email || !order) return null;
+
+    const itemsRows = (order.items || [])
+        .map(
+            (item) =>
+                `<tr>
+                    <td style="padding:8px;border-bottom:1px solid #eee;">${item.name}</td>
+                    <td style="padding:8px;border-bottom:1px solid #eee;text-align:center;">${item.quantity}</td>
+                    <td style="padding:8px;border-bottom:1px solid #eee;text-align:right;">${item.price} EGP</td>
+                </tr>`
+        )
+        .join("");
+
+    const html = `
+        <div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#222;">
+            <h2 style="color:#1a73e8;">Order Confirmation</h2>
+            <p>Thank you for your order! Your order <strong>#${order._id}</strong> has been received.</p>
+            <table style="width:100%;border-collapse:collapse;margin:16px 0;">
+                <thead>
+                    <tr style="background:#f5f5f5;">
+                        <th style="padding:8px;text-align:left;">Item</th>
+                        <th style="padding:8px;text-align:center;">Qty</th>
+                        <th style="padding:8px;text-align:right;">Price</th>
+                    </tr>
+                </thead>
+                <tbody>${itemsRows}</tbody>
+            </table>
+            <p>
+                <strong>Subtotal:</strong> ${order.subtotal} EGP<br/>
+                <strong>Shipping:</strong> ${order.shippingFee} EGP<br/>
+                <strong>Tax (14%):</strong> ${order.tax} EGP<br/>
+                ${order.discount > 0 ? `<strong>Discount:</strong> -${order.discount} EGP<br/>` : ""}
+                <strong>Total:</strong> ${order.totalPrice} EGP
+            </p>
+            <p><strong>Payment Method:</strong> ${order.paymentMethod} (${order.paymentStatus})</p>
+            <p><strong>Shipping To:</strong> ${order.shippingAddress?.fullName || ""}, ${order.shippingAddress?.address || ""}, ${order.shippingAddress?.city || ""}</p>
+        </div>
+    `;
+
+    return transporter.sendMail({
+        from: process.env.EMAIL_FROM || emailUser,
+        to: email,
+        subject: `Order Confirmed (#${order._id})`,
+        text: `Your order #${order._id} has been placed successfully. Total: ${order.totalPrice} EGP.`,
+        html,
+    });
+};
+
+const sendOrderStatusEmail = async (email, order) => {
+    if (!isSmtpConfigured || !email || !order) return null;
+
+    const statusLabel = (order.status || "updated").toUpperCase();
+    const html = `
+        <div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#222;">
+            <h2 style="color:#1a73e8;">Order Status Update</h2>
+            <p>Your order <strong>#${order._id}</strong> status is now: <strong>${statusLabel}</strong>.</p>
+            ${order.adminNote ? `<p><strong>Note:</strong> ${order.adminNote}</p>` : ""}
+            <p><strong>Total:</strong> ${order.totalPrice} EGP | <strong>Payment:</strong> ${order.paymentStatus}</p>
+        </div>
+    `;
+
+    return transporter.sendMail({
+        from: process.env.EMAIL_FROM || emailUser,
+        to: email,
+        subject: `Order #${order._id} is now ${statusLabel}`,
+        text: `Your order #${order._id} status has been updated to: ${order.status}.`,
+        html,
+    });
+};
+
+module.exports = {
+    sendOtpEmail,
+    sendResetPasswordEmail,
+    sendOrderConfirmationEmail,
+    sendOrderStatusEmail,
+};

@@ -931,70 +931,60 @@
       "name": "Wishlist",
       "item": [
         {
-          "name": "GET /wishlists",
+          "name": "GET /wishlists/my",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/wishlists",
+              "raw": "{{baseUrl}}/wishlists/my",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "wishlists"
-              ],
-              "variable": []
-            },
-            "description": "Get my wishlist — login required"
-          }
+                "wishlists",
+                "my"
+              ]
+            }
+          },
+          "response": []
         },
         {
-          "name": "POST /wishlists/{productId}",
+          "name": "POST /wishlists/add/:productId",
           "request": {
             "method": "POST",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/wishlists/:productId",
+              "raw": "{{baseUrl}}/wishlists/add/:productId",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "wishlists",
+                "add",
                 ":productId"
-              ],
-              "variable": [
-                {
-                  "key": "productId",
-                  "value": ""
-                }
               ]
-            },
-            "description": "Add a product to wishlist — login required"
-          }
+            }
+          },
+          "response": []
         },
         {
-          "name": "DELETE /wishlists/{productId}",
+          "name": "DELETE /wishlists/remove/:productId",
           "request": {
             "method": "DELETE",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/wishlists/:productId",
+              "raw": "{{baseUrl}}/wishlists/remove/:productId",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "wishlists",
+                "remove",
                 ":productId"
-              ],
-              "variable": [
-                {
-                  "key": "productId",
-                  "value": ""
-                }
               ]
-            },
-            "description": "Remove a product from wishlist — login required"
-          }
+            }
+          },
+          "response": []
         },
         {
           "name": "DELETE /wishlists/clear",
@@ -1009,11 +999,10 @@
               "path": [
                 "wishlists",
                 "clear"
-              ],
-              "variable": []
-            },
-            "description": "Clear my wishlist — login required"
-          }
+              ]
+            }
+          },
+          "response": []
         }
       ]
     },
@@ -1125,37 +1114,48 @@
         {
           "name": "GET /orders/admin",
           "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/orders/admin?page=&limit=&status=",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "orders",
-                "admin"
-              ],
-              "variable": [],
-              "query": [
-                {
-                  "key": "page",
-                  "value": "",
-                  "disabled": true
-                },
-                {
-                  "key": "limit",
-                  "value": "",
-                  "disabled": true
-                },
-                {
-                  "key": "status",
-                  "value": "",
-                  "disabled": true
-                }
-              ]
+            "name": "GET /orders/admin",
+            "request": {
+              "method": "GET",
+              "header": [],
+              "url": {
+                "raw": "{{baseUrl}}/orders/admin?page=&limit=&status=&paymentStatus=&startDate=&endDate=",
+                "host": [
+                  "{{baseUrl}}"
+                ],
+                "path": [
+                  "orders",
+                  "admin"
+                ],
+                "query": [
+                  {
+                    "key": "page",
+                    "value": ""
+                  },
+                  {
+                    "key": "limit",
+                    "value": ""
+                  },
+                  {
+                    "key": "status",
+                    "value": ""
+                  },
+                  {
+                    "key": "paymentStatus",
+                    "value": ""
+                  },
+                  {
+                    "key": "startDate",
+                    "value": ""
+                  },
+                  {
+                    "key": "endDate",
+                    "value": ""
+                  }
+                ]
+              }
             },
-            "description": "All orders (Admin) — Admin only"
+            "response": []
           }
         },
         {
@@ -1214,45 +1214,7 @@
             "description": "Change order status + email (Admin) — Admin only",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"status\": \"shipped\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "Payments",
-      "item": [
-        {
-          "name": "POST /payments/create-payment-intent",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/payments/create-payment-intent",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "payments",
-                "create-payment-intent"
-              ],
-              "variable": []
-            },
-            "description": "Create a Stripe PaymentIntent — login required",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"orderId\": \"<orderId>\"\n}",
+              "raw": "{\n  \"status\": \"shipped\",\n  \"adminNote\": \"Handed to courier\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1262,23 +1224,23 @@
           }
         },
         {
-          "name": "POST /payments/webhook",
+          "name": "POST /orders/webhook",
           "request": {
             "method": "POST",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/payments/webhook",
+              "raw": "{{baseUrl}}/orders/webhook",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
-                "payments",
+                "orders",
                 "webhook"
-              ],
-              "variable": []
+              ]
             },
-            "description": "Stripe webhook (called by Stripe only)"
-          }
+            "description": "Called by Stripe only (raw body + stripe-signature header). Test with: stripe listen --forward-to localhost:3000/api/orders/webhook"
+          },
+          "response": []
         }
       ]
     },
