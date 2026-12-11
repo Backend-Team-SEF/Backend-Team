@@ -1,5 +1,7 @@
 const mongoose = require("mongoose");
 const Product = require("../models/Product.model");
+const Cart = require("../models/Cart.model");
+const Wishlist = require("../models/Wishlist.model");
 const { uploadToCloudinary, deleteFromCloudinary } = require("../utils/uploadToCloudinary");
 
 const sortOptions = {
@@ -9,118 +11,167 @@ const sortOptions = {
     newest: { createdAt: -1 },
 };
 
+const firstQueryStr = (val) => {
+    if (Array.isArray(val)) return String(val[0] ?? "");
+    if (typeof val === "string") return val;
+    return undefined;
+};
+
+const parsePriceRange = (rawMin, rawMax) => {
+    const minStr = firstQueryStr(rawMin);
+    const maxStr = firstQueryStr(rawMax);
+    const hasMin = minStr !== undefined && minStr.trim() !== "";
+    const hasMax = maxStr !== undefined && maxStr.trim() !== "";
+
+    if (!hasMin && !hasMax) return { filter: null, error: null };
+
+    const priceFilter = {};
+    if (hasMin) {
+        const min = Number(minStr);
+        if (!Number.isFinite(min) || min < 0) {
+            return { filter: null, error: "minPrice must be a valid non-negative number" };
+        }
+        priceFilter.$gte = min;
+    }
+    if (hasMax) {
+        const max = Number(maxStr);
+        if (!Number.isFinite(max) || max < 0) {
+            return { filter: null, error: "maxPrice must be a valid non-negative number" };
+        }
+        priceFilter.$lte = max;
+    }
+    if (hasMin && hasMax && priceFilter.$gte > priceFilter.$lte) {
+        return { filter: null, error: "minPrice cannot be greater than maxPrice" };
+    }
+    return { filter: priceFilter, error: null };
+};
+
 const productController = {
-    getAllProducts: async (req, res) => {
+    getAllProducts: async (req, res, next) => {
         try {
-            const page = Math.max(parseInt(req.query.page) || 1, 1)
-            const limit = Math.min(Math.max(parseInt(req.query.limit) || 10, 1), 100)
-            const skip = (page - 1) * limit
+            const page = Math.max(parseInt(firstQueryStr(req.query.page), 10) || 1, 1);
+            const limit = Math.min(Math.max(parseInt(firstQueryStr(req.query.limit), 10) || 10, 1), 100);
+            const skip = (page - 1) * limit;
 
-            const query = { isActive: true }
+            const query = { isActive: true };
 
-            if (req.query.category) {
-         query.category = req.query.category.toLowerCase().trim()
+            const category = firstQueryStr(req.query.category);
+            if (category && category.trim()) {
+                query.category = category.toLowerCase().trim();
             }
 
-            if (req.query.brand) {
-                query.brand = req.query.brand.trim()
+            const brand = firstQueryStr(req.query.brand);
+            if (brand && brand.trim()) {
+                query.brand = brand.trim();
             }
 
-            if (req.query.featured !== undefined) {
-                query.featured = req.query.featured === "true"
+            const featured = firstQueryStr(req.query.featured);
+            if (featured !== undefined && featured !== "") {
+                query.featured = featured === "true";
             }
 
-            if (req.query.minPrice !== undefined || req.query.maxPrice !== undefined) {
-                query.price = {}
-                if (req.query.minPrice !== undefined) {
-                    query.price.$gte = Number(req.query.minPrice)
-                }
-                if (req.query.maxPrice !== undefined) {
-                    query.price.$lte = Number(req.query.maxPrice)
-                }
+            const { filter: priceFilter, error: priceError } = parsePriceRange(
+                req.query.minPrice,
+                req.query.maxPrice
+            );
+            if (priceError) {
+                return res.status(400).json({ success: false, message: priceError });
+            }
+            if (priceFilter) {
+                query.price = priceFilter;
             }
 
-            let sortOption = { createdAt: -1 }
-            if (req.query.sort) {
-                if (req.query.sort === "price") {
-                    sortOption = { price: 1 }
-                } else if (req.query.sort === "-price") {
-                    sortOption = { price: -1 }
-                } else if (req.query.sort === "rating") {
-                    sortOption = { averageRating: -1 }
-                }
-            }
+            const sortKey = firstQueryStr(req.query.sort);
+            const sortOption = (sortKey && sortOptions[sortKey]) || sortOptions.newest;
 
             const [products, total] = await Promise.all([
-                Product.find(query)
-                    .sort(sortOption)
-                    .skip(skip)
-                    .limit(limit),
-                Product.countDocuments(query)
-            ])
+                Product.find(query).sort(sortOption).skip(skip).limit(limit),
+                Product.countDocuments(query),
+            ]);
 
             res.status(200).send({
                 total,
                 page,
                 pages: Math.ceil(total / limit),
-                data: products
-            })
-            } catch (error) {
-                res.status(500).send({ message: error.message })
-            }
-        },
-            searchProducts: async (req, res) => {
+                data: products,
+            });
+        } catch (error) {
+            next(error);
+        }
+    },
+
+    searchProducts: async (req, res, next) => {
         try {
-            const page = Math.max(parseInt(req.query.page) || 1, 1)
-            const limit = Math.min(Math.max(parseInt(req.query.limit) || 10, 1), 100)
-            const skip = (page - 1) * limit
+            const page = Math.max(parseInt(firstQueryStr(req.query.page), 10) || 1, 1);
+            const limit = Math.min(Math.max(parseInt(firstQueryStr(req.query.limit), 10) || 10, 1), 100);
+            const skip = (page - 1) * limit;
 
-            const { q, category, subcategory, brand, tags, minPrice, maxPrice, featured, sort } = req.query
+            const q = firstQueryStr(req.query.q);
+            const category = firstQueryStr(req.query.category);
+            const subcategory = firstQueryStr(req.query.subcategory);
+            const brand = firstQueryStr(req.query.brand);
+            const featured = firstQueryStr(req.query.featured);
+            const sort = firstQueryStr(req.query.sort);
+            const rawTags = req.query.tags;
 
-            const filter = { isActive: true }
+            const filter = { isActive: true };
 
-            if (q) filter.$text = { $search: q }
-            if (category) filter.category = category.toLowerCase().trim()
-            if (subcategory) filter.subcategory = subcategory.toLowerCase().trim()
-            if (brand) filter.brand = brand.trim()
+            if (q && q.trim()) filter.$text = { $search: q.trim() };
+            if (category && category.trim()) filter.category = category.toLowerCase().trim();
+            if (subcategory && subcategory.trim()) filter.subcategory = subcategory.toLowerCase().trim();
+            if (brand && brand.trim()) filter.brand = brand.trim();
 
-            if (featured !== undefined) {
-                filter.featured = featured === "true"
+            if (featured !== undefined && featured !== "") {
+                filter.featured = featured === "true";
             }
 
-            if (tags) filter.tags = { $in: tags.split(",").map((t) => t.trim()) }
-
-            if (minPrice !== undefined || maxPrice !== undefined) {
-                filter.price = {}
-                if (minPrice !== undefined) filter.price.$gte = Number(minPrice)
-                if (maxPrice !== undefined) filter.price.$lte = Number(maxPrice)
+            if (rawTags !== undefined) {
+                const tagsStr = Array.isArray(rawTags) ? rawTags.join(",") : String(rawTags);
+                const parsedTags = tagsStr
+                    .split(",")
+                    .map((t) => t.trim())
+                    .filter(Boolean);
+                if (parsedTags.length > 0) {
+                    filter.tags = { $in: parsedTags };
+                }
             }
 
-            let query = Product.find(filter)
+            const { filter: priceFilter, error: priceError } = parsePriceRange(
+                req.query.minPrice,
+                req.query.maxPrice
+            );
+            if (priceError) {
+                return res.status(400).json({ success: false, message: priceError });
+            }
+            if (priceFilter) {
+                filter.price = priceFilter;
+            }
+
+            let query = Product.find(filter);
 
             if (sort && sortOptions[sort]) {
-                query = query.sort(sortOptions[sort])
-            } else if (q) {
+                query = query.sort(sortOptions[sort]);
+            } else if (filter.$text) {
                 query = query
                     .select({ score: { $meta: "textScore" } })
-                    .sort({ score: { $meta: "textScore" } })
+                    .sort({ score: { $meta: "textScore" } });
             } else {
-                query = query.sort(sortOptions.newest)
+                query = query.sort(sortOptions.newest);
             }
 
             const [products, total] = await Promise.all([
                 query.skip(skip).limit(limit),
-                Product.countDocuments(filter)
-            ])
+                Product.countDocuments(filter),
+            ]);
 
             res.status(200).send({
                 total,
                 page,
                 pages: Math.ceil(total / limit),
-                data: products
-            })
+                data: products,
+            });
         } catch (error) {
-            res.status(500).send({ message: error.message })
+            next(error);
         }
     },
 
@@ -142,7 +193,8 @@ const productController = {
         }
     },
 
-   createProduct: async (req, res) => {
+    createProduct: async (req, res, next) => {
+        let uploadedImages = [];
         try {
             const {
                 name,
@@ -158,22 +210,32 @@ const productController = {
                 brand,
                 tags,
                 featured,
-                isActive
-            } = req.body
-           
+                isActive,
+            } = req.body;
 
-           let productImages = []
-            if (Array.isArray(images) && images.length > 0) {
-                productImages = images
-            } else if (req.files && req.files.length > 0) {
-                productImages = await Promise.all(
-                    req.files.map((file) => uploadToCloudinary(file.buffer))
-                )
+            if ((discountPrice || 0) > price) {
+                return res.status(400).send({
+                    message: "Discount price cannot be greater than product price",
+                });
             }
 
-            const tagsArray = typeof tags === "string"
-                ? tags.split(",").map((t) => t.trim())
-                : tags
+            let productImages = [];
+            if (Array.isArray(images) && images.length > 0) {
+                productImages = images;
+            } else if (req.files && req.files.length > 0) {
+                uploadedImages = await Promise.all(
+                    req.files.map((file) => uploadToCloudinary(file.buffer))
+                );
+                productImages = uploadedImages;
+            }
+
+            const tagsArray =
+                typeof tags === "string"
+                    ? tags
+                          .split(",")
+                          .map((t) => t.trim())
+                          .filter(Boolean)
+                    : tags;
 
             const product = await Product.create({
                 name,
@@ -190,62 +252,74 @@ const productController = {
                 tags: tagsArray,
                 featured,
                 isActive,
-                createdBy: req.user._id
-            })
+                createdBy: req.user._id,
+            });
 
             res.status(201).send({
                 message: "Product created successfully",
-                data: product
-            })
+                data: product,
+            });
         } catch (error) {
-            res.status(500).send({ message: error.message })
+            if (uploadedImages.length > 0) {
+                await Promise.allSettled(
+                    uploadedImages.map((img) => deleteFromCloudinary(img.public_id))
+                );
+            }
+            next(error);
         }
     },
-   deleteProduct: async (req, res) => {
-    try {
-        const { id } = req.params;
+    deleteProduct: async (req, res, next) => {
+        try {
+            const { id } = req.params;
 
-        if (!mongoose.isValidObjectId(id)) {
-            return res.status(400).send({
-                message: "Invalid product id"
+            if (!mongoose.isValidObjectId(id)) {
+                return res.status(400).send({
+                    message: "Invalid product id",
+                });
+            }
+
+            const product = await Product.findById(id);
+
+            if (!product) {
+                return res.status(404).send({
+                    message: "Product not found",
+                });
+            }
+
+            await Product.findByIdAndDelete(id);
+
+            // Remove orphan product references from carts and wishlists
+            await Promise.allSettled([
+                Cart.updateMany(
+                    { "items.product": id },
+                    { $pull: { items: { product: id } } }
+                ),
+                Wishlist.updateMany(
+                    { products: id },
+                    { $pull: { products: id } }
+                ),
+            ]);
+
+            // Delete product images from Cloudinary
+            const deleteResults = await Promise.allSettled(
+                (product.images || []).map((img) =>
+                    deleteFromCloudinary(img.public_id)
+                )
+            );
+
+            const failedDeletes = deleteResults.filter(
+                (result) => result.status === "rejected"
+            );
+
+            res.status(200).send({
+                message: "Product deleted successfully",
+                imagesDeleted: deleteResults.length - failedDeletes.length,
+                imagesFailedToDelete: failedDeletes.length,
             });
+        } catch (error) {
+            next(error);
         }
-
-        // Find product before deleting it
-        const product = await Product.findById(id);
-
-        if (!product) {
-            return res.status(404).send({
-                message: "Product not found"
-            });
-        }
-
-        // Delete product from MongoDB
-        await Product.findByIdAndDelete(id);
-
-        // Delete product images from Cloudinary
-        const deleteResults = await Promise.allSettled(
-            product.images.map((img) =>
-                deleteFromCloudinary(img.public_id)
-            )
-        );
-
-        const failedDeletes = deleteResults.filter(
-            (result) => result.status === "rejected"
-        );
-
-        res.status(200).send({
-            message: "Product deleted successfully",
-            imagesDeleted: deleteResults.length - failedDeletes.length,
-            imagesFailedToDelete: failedDeletes.length
-        });
-
-    } catch (error) {
-        res.status(500).send({
-            message: error.message
-        });
-    }
-},
+    },
 updateProduct: async (req, res) => {
     try {
         const { id } = req.params;

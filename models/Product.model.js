@@ -130,7 +130,8 @@ const productSchema = new mongoose.Schema(
 
 productSchema.pre("save", async function () {
     if (this.isModified("name")) {
-        this.slug = slugify(this.name, { lower: true, strict: true });
+        const baseSlug = slugify(this.name, { lower: true, strict: true });
+        this.slug = baseSlug || `product-${Date.now()}`;
     }
 });
 

@@ -71,7 +71,8 @@ const orderSchema = new mongoose.Schema(
         tax: {
             type: Number,
             default: function () {
-                return Math.round(this.subtotal * 0.14 * 100) / 100;
+                const taxable = Math.max(0, (this.subtotal || 0) - (this.discount || 0));
+                return Math.round(taxable * 0.14 * 100) / 100;
             },
             min: 0,
         },

@@ -16,6 +16,11 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "access_token"
+      },
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
       }
     }
   },
@@ -187,21 +192,21 @@
         ]
       }
     },
-    "/auth/register/otp-send": {
+    "/auth/register/send-otp": {
       "post": {
         "tags": [
           "Auth"
         ],
-        "summary": "Send registration OTP",
+        "summary": "Send registration OTP (stores hashed registration payload pending OTP verification)",
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "OTP sent successfully"
           },
           "400": {
             "description": "Validation error"
           },
-          "201": {
-            "description": "Created"
+          "409": {
+            "description": "Email is already registered"
           }
         },
         "requestBody": {
@@ -210,13 +215,34 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "required": [
+                  "username",
+                  "email",
+                  "password",
+                  "phone"
+                ],
                 "properties": {
+                  "username": {
+                    "type": "string"
+                  },
                   "email": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string"
+                  },
+                  "phone": {
+                    "type": "string"
+                  },
+                  "avatar": {
                     "type": "string"
                   }
                 },
                 "example": {
-                  "email": "ahmed@example.com"
+                  "username": "Ahmed Ali",
+                  "email": "ahmed@example.com",
+                  "password": "Pass@1234",
+                  "phone": "01012345678"
                 }
               }
             }
@@ -224,21 +250,21 @@
         }
       }
     },
-    "/auth/otp-verify": {
+    "/auth/verify-otp": {
       "post": {
         "tags": [
           "Auth"
         ],
-        "summary": "Verify OTP and activate account",
+        "summary": "Verify OTP and create verified user account",
         "responses": {
-          "200": {
-            "description": "Success"
+          "201": {
+            "description": "Account created successfully"
           },
           "400": {
-            "description": "Validation error"
+            "description": "Invalid or expired OTP"
           },
-          "201": {
-            "description": "Created"
+          "409": {
+            "description": "Email is already registered"
           }
         },
         "requestBody": {
@@ -247,6 +273,10 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "required": [
+                  "email",
+                  "otp"
+                ],
                 "properties": {
                   "email": {
                     "type": "string"
@@ -270,16 +300,13 @@
         "tags": [
           "Auth"
         ],
-        "summary": "Send forgot-password OTP",
+        "summary": "Send password reset token link to email",
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "If the email exists, a reset link will be sent"
           },
           "400": {
             "description": "Validation error"
-          },
-          "201": {
-            "description": "Created"
           }
         },
         "requestBody": {
@@ -288,6 +315,9 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "required": [
+                  "email"
+                ],
                 "properties": {
                   "email": {
                     "type": "string"
@@ -302,21 +332,18 @@
         }
       }
     },
-    "/auth/forgot-password/otp-verify": {
+    "/auth/forgot-password/verify-otp": {
       "post": {
         "tags": [
           "Auth"
         ],
-        "summary": "Verify OTP and set a new password",
+        "summary": "Verify password reset token and set a new password",
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Password reset successfully"
           },
           "400": {
-            "description": "Validation error"
-          },
-          "201": {
-            "description": "Created"
+            "description": "Invalid or expired reset token / validation error"
           }
         },
         "requestBody": {
@@ -325,11 +352,12 @@
             "application/json": {
               "schema": {
                 "type": "object",
+                "required": [
+                  "token",
+                  "newPassword"
+                ],
                 "properties": {
-                  "email": {
-                    "type": "string"
-                  },
-                  "otp": {
+                  "token": {
                     "type": "string"
                   },
                   "newPassword": {
@@ -337,8 +365,7 @@
                   }
                 },
                 "example": {
-                  "email": "ahmed@example.com",
-                  "otp": "123456",
+                  "token": "reset_token_from_email",
                   "newPassword": "NewPass@1234"
                 }
               }
@@ -1075,7 +1102,7 @@
         "tags": [
           "Cart"
         ],
-        "summary": "Add an item (stock is reserved)",
+        "summary": "Add an item to cart (validates stock availability)",
         "responses": {
           "200": {
             "description": "Success"
@@ -1168,7 +1195,7 @@
         "tags": [
           "Cart"
         ],
-        "summary": "Remove an item (stock is returned)",
+        "summary": "Remove an item from cart",
         "responses": {
           "200": {
             "description": "Success"
@@ -1541,8 +1568,25 @@
             }
           },
           {
+            "name": "from",
+            "in": "query",
+            "description": "Filter orders created on/after this ISO date (alias: startDate)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Filter orders created on/before this ISO date (alias: endDate)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "startDate",
             "in": "query",
+            "description": "Alias for from (ISO date)",
             "schema": {
               "type": "string"
             }
@@ -1550,6 +1594,7 @@
           {
             "name": "endDate",
             "in": "query",
+            "description": "Alias for to (ISO date)",
             "schema": {
               "type": "string"
             }
@@ -1807,6 +1852,104 @@
         ]
       }
     },
+    "/wishlists": {
+      "get": {
+        "tags": [
+          "Wishlist"
+        ],
+        "summary": "Get my wishlist",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Not logged in"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Wishlist"
+        ],
+        "summary": "Add a product to wishlist via body",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "productId"
+                ],
+                "properties": {
+                  "productId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Added to wishlist"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "404": {
+            "description": "Product not found"
+          }
+        }
+      }
+    },
+    "/wishlists/{productId}": {
+      "delete": {
+        "tags": [
+          "Wishlist"
+        ],
+        "summary": "Remove a product from wishlist",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "401": {
+            "description": "Not logged in"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/wishlists/my": {
       "get": {
         "tags": [
@@ -1907,7 +2050,7 @@
         "tags": [
           "Orders"
         ],
-        "summary": "Stripe webhook (raw body, called by Stripe only). Sets paymentStatus to paid/failed",
+        "summary": "Stripe webhook (raw body, called by Stripe only). Marks order paid/confirmed on success, or cancels order and restores stock on payment failure",
         "parameters": [
           {
             "name": "stripe-signature",

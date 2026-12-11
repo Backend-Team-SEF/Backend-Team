@@ -7,7 +7,7 @@
   "variable": [
     {
       "key": "baseUrl",
-      "value": "http://localhost:3000/api"
+      "value": "http://localhost:5000/api"
     }
   ],
   "item": [
@@ -119,7 +119,7 @@
           }
         },
         {
-          "name": "POST /auth/register/otp-send",
+          "name": "POST /auth/register/send-otp",
           "request": {
             "method": "POST",
             "header": [
@@ -129,21 +129,21 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/auth/register/otp-send",
+              "raw": "{{baseUrl}}/auth/register/send-otp",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "auth",
                 "register",
-                "otp-send"
+                "send-otp"
               ],
               "variable": []
             },
-            "description": "Send registration OTP",
+            "description": "Send registration OTP with user registration details",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"ahmed@example.com\"\n}",
+              "raw": "{\n  \"username\": \"Ahmed Ali\",\n  \"email\": \"ahmed@example.com\",\n  \"password\": \"Pass@1234\",\n  \"phone\": \"01012345678\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -153,7 +153,7 @@
           }
         },
         {
-          "name": "POST /auth/otp-verify",
+          "name": "POST /auth/verify-otp",
           "request": {
             "method": "POST",
             "header": [
@@ -163,17 +163,17 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/auth/otp-verify",
+              "raw": "{{baseUrl}}/auth/verify-otp",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "auth",
-                "otp-verify"
+                "verify-otp"
               ],
               "variable": []
             },
-            "description": "Verify OTP and activate account",
+            "description": "Verify OTP and create verified account",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"ahmed@example.com\",\n  \"otp\": \"123456\"\n}",
@@ -207,7 +207,7 @@
               ],
               "variable": []
             },
-            "description": "Send forgot-password OTP",
+            "description": "Send password reset token link to email",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"ahmed@example.com\"\n}",
@@ -220,7 +220,7 @@
           }
         },
         {
-          "name": "POST /auth/forgot-password/otp-verify",
+          "name": "POST /auth/forgot-password/verify-otp",
           "request": {
             "method": "POST",
             "header": [
@@ -230,21 +230,21 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/auth/forgot-password/otp-verify",
+              "raw": "{{baseUrl}}/auth/forgot-password/verify-otp",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "auth",
                 "forgot-password",
-                "otp-verify"
+                "verify-otp"
               ],
               "variable": []
             },
-            "description": "Verify OTP and set a new password",
+            "description": "Verify reset token and set a new password",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"ahmed@example.com\",\n  \"otp\": \"123456\",\n  \"newPassword\": \"NewPass@1234\"\n}",
+              "raw": "{\n  \"token\": \"reset_token_from_email\",\n  \"newPassword\": \"NewPass@1234\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1114,49 +1114,63 @@
         {
           "name": "GET /orders/admin",
           "request": {
-            "name": "GET /orders/admin",
-            "request": {
-              "method": "GET",
-              "header": [],
-              "url": {
-                "raw": "{{baseUrl}}/orders/admin?page=&limit=&status=&paymentStatus=&startDate=&endDate=",
-                "host": [
-                  "{{baseUrl}}"
-                ],
-                "path": [
-                  "orders",
-                  "admin"
-                ],
-                "query": [
-                  {
-                    "key": "page",
-                    "value": ""
-                  },
-                  {
-                    "key": "limit",
-                    "value": ""
-                  },
-                  {
-                    "key": "status",
-                    "value": ""
-                  },
-                  {
-                    "key": "paymentStatus",
-                    "value": ""
-                  },
-                  {
-                    "key": "startDate",
-                    "value": ""
-                  },
-                  {
-                    "key": "endDate",
-                    "value": ""
-                  }
-                ]
-              }
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/orders/admin",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "admin"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "paymentStatus",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "startDate",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "endDate",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
             },
-            "response": []
-          }
+            "description": "All orders with filters + pagination (Admin) — Admin only"
+          },
+          "response": []
         },
         {
           "name": "GET /orders/admin/{id}",
@@ -1238,7 +1252,7 @@
                 "webhook"
               ]
             },
-            "description": "Called by Stripe only (raw body + stripe-signature header). Test with: stripe listen --forward-to localhost:3000/api/orders/webhook"
+            "description": "Called by Stripe only (raw body + stripe-signature header). Test with: stripe listen --forward-to localhost:5000/api/orders/webhook"
           },
           "response": []
         }

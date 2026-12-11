@@ -10,7 +10,14 @@ const createProductSchema = joi.object({
     shortDescription: joi.string().trim().max(500).required(),
     description: joi.string().trim().required(),
     price: joi.number().min(0).required(),
-    discountPrice: joi.number().min(0).default(0),
+    discountPrice: joi
+        .number()
+        .min(0)
+        .max(joi.ref("price"))
+        .default(0)
+        .messages({
+            "number.max": "Discount price cannot be greater than product price",
+        }),
     stock: joi.number().min(0).required(),
     sku: joi.string().trim().allow(""),
     images: joi.array().items(

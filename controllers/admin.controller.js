@@ -4,8 +4,12 @@ const Cart = require("../models/Cart.model")
 const Wishlist = require("../models/Wishlist.model")
 const Product = require("../models/Product.model")
 
-// Sales are counted from every order that was not cancelled
-const NOT_CANCELLED = { status: { $ne: "cancelled" } }
+// Sales are counted from valid orders (not cancelled/returned, not failed/refunded, and either cash or paid)
+const VALID_SALES_MATCH = {
+    status: { $nin: ["cancelled", "returned"] },
+    paymentStatus: { $nin: ["failed", "refunded"] },
+    $or: [{ paymentMethod: "cash" }, { paymentStatus: "paid" }],
+}
 
 const round = (n) => Math.round((n || 0) * 100) / 100
 
@@ -28,13 +32,13 @@ const adminController = {
                 await Promise.all([
                     // 1) total sales + total orders
                     Order.aggregate([
-                        { $match: NOT_CANCELLED },
+                        { $match: VALID_SALES_MATCH },
                         { $group: { _id: null, revenue: { $sum: "$totalPrice" }, orders: { $sum: 1 } } }
                     ]),
 
                     // 2) this month vs last month
                     Order.aggregate([
-                        { $match: { ...NOT_CANCELLED, createdAt: { $gte: startLastMonth } } },
+                        { $match: { ...VALID_SALES_MATCH, createdAt: { $gte: startLastMonth } } },
                         {
                             $group: {
                                 _id: { $cond: [{ $gte: ["$createdAt", startThisMonth] }, "thisMonth", "lastMonth"] },
@@ -49,11 +53,12 @@ const adminController = {
 
                     // 4) top 5 best selling products
                     Order.aggregate([
-                        { $match: NOT_CANCELLED },
+                        { $match: VALID_SALES_MATCH },
                         { $unwind: "$items" },
                         {
                             $group: {
-                                _id: "$items.name",
+                                _id: { $ifNull: ["$items.product", "$items.name"] },
+                                name: { $first: "$items.name" },
                                 image: { $first: "$items.image" },
                                 quantitySold: { $sum: "$items.quantity" },
                                 revenue: { $sum: { $multiply: ["$items.price", "$items.quantity"] } }
@@ -65,7 +70,7 @@ const adminController = {
 
                     // 5) revenue per day for the last 7 days
                     Order.aggregate([
-                        { $match: { ...NOT_CANCELLED, createdAt: { $gte: startOf7Days } } },
+                        { $match: { ...VALID_SALES_MATCH, createdAt: { $gte: startOf7Days } } },
                         {
                             $group: {
                                 _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt" } },
@@ -119,7 +124,8 @@ const adminController = {
                     },
                     ordersByStatus: statusCounts,
                     topProducts: topProducts.map((p) => ({
-                        name: p._id,
+                        productId: p._id,
+                        name: p.name || p._id,
                         image: p.image,
                         quantitySold: p.quantitySold,
                         revenue: round(p.revenue)

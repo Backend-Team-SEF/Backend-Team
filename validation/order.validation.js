@@ -39,14 +39,16 @@ const updateOrderStatusSchema = joi.object({
     adminNote: joi.string().trim().allow("").max(1000),
 });
 
-// GET /api/orders/admin (query string)
+// GET /api/orders/admin (query string) — supports both from/to and startDate/endDate
 const adminOrdersQuerySchema = joi.object({
-    page: joi.number().integer().min(1),
-    limit: joi.number().integer().min(1).max(100),
-    status: joi.string().valid(...ORDER_STATUSES),
-    paymentStatus: joi.string().valid(...PAYMENT_STATUSES),
-    from: joi.date().iso(),
-    to: joi.date().iso().min(joi.ref("from")),
+    page: joi.number().empty("").integer().min(1),
+    limit: joi.number().empty("").integer().min(1).max(100),
+    status: joi.string().empty("").valid(...ORDER_STATUSES),
+    paymentStatus: joi.string().empty("").valid(...PAYMENT_STATUSES),
+    from: joi.date().empty("").iso(),
+    to: joi.date().empty("").iso(),
+    startDate: joi.date().empty("").iso(),
+    endDate: joi.date().empty("").iso(),
 });
 
 module.exports = {

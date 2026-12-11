@@ -10,6 +10,28 @@ const getStripe = () => {
     return require("stripe")(process.env.STRIPE_SECRET_KEY);
 };
 
+const ALLOWED_STATUS_TRANSITIONS = {
+    pending: ["confirmed", "processing", "shipped", "delivered", "cancelled"],
+    confirmed: ["processing", "shipped", "delivered", "cancelled"],
+    processing: ["shipped", "delivered", "cancelled"],
+    shipped: ["delivered", "returned"],
+    delivered: ["returned"],
+    cancelled: [],
+    returned: [],
+};
+
+const restoreOrderStock = async (items, sessionOpts = {}) => {
+    for (const item of items || []) {
+        if (item.product) {
+            await Product.updateOne(
+                { _id: item.product },
+                { $inc: { stock: item.quantity } },
+                sessionOpts
+            );
+        }
+    }
+};
+
 // Runs a callback inside a Mongoose transaction; gracefully falls back if MongoDB is standalone (no replica set)
 const runWithTransaction = async (work) => {
     const session = await mongoose.startSession();
@@ -52,6 +74,8 @@ const orderController = {
         try {
             const { shippingAddress, paymentMethod = "cash", customerNote } = req.body;
 
+            let cartSnapshot = null;
+
             const order = await runWithTransaction(async (session) => {
                 const sessionOpts = session ? { session } : {};
 
@@ -62,24 +86,44 @@ const orderController = {
                     throw err;
                 }
 
+                cartSnapshot = {
+                    items: cart.items.map((i) => ({
+                        product: i.product,
+                        name: i.name,
+                        image: i.image,
+                        price: i.price,
+                        quantity: i.quantity,
+                    })),
+                    coupon: cart.coupon && cart.coupon.code ? { ...cart.coupon.toObject?.() || cart.coupon } : undefined,
+                };
+
                 const orderItems = [];
                 let subtotal = 0;
 
                 for (const cartItem of cart.items) {
                     const product = await Product.findOneAndUpdate(
-                        { _id: cartItem.product, stock: { $gte: cartItem.quantity } },
+                        {
+                            _id: cartItem.product,
+                            isActive: { $ne: false },
+                            stock: { $gte: cartItem.quantity },
+                        },
                         { $inc: { stock: -cartItem.quantity } },
                         { ...sessionOpts, new: true }
                     );
 
                     if (!product) {
                         const existing = await Product.findById(cartItem.product, null, sessionOpts);
-                        const err = new Error(
-                            existing
-                                ? `Insufficient stock for "${existing.name}". Available: ${existing.stock}`
-                                : "One of the products in your cart no longer exists"
-                        );
-                        err.statusCode = existing ? 400 : 404;
+                        let message = "One of the products in your cart no longer exists";
+                        let statusCode = 404;
+                        if (existing) {
+                            statusCode = 400;
+                            message =
+                                existing.isActive === false
+                                    ? `Product "${existing.name}" is currently unavailable`
+                                    : `Insufficient stock for "${existing.name}". Available: ${existing.stock}`;
+                        }
+                        const err = new Error(message);
+                        err.statusCode = statusCode;
                         throw err;
                     }
 
@@ -111,7 +155,8 @@ const orderController = {
                 }
 
                 const shippingFee = subtotal >= 1000 ? 0 : 50;
-                const tax = Math.round(subtotal * 0.14 * 100) / 100;
+                const taxableAmount = Math.max(0, subtotal - discount);
+                const tax = Math.round(taxableAmount * 0.14 * 100) / 100;
                 const totalPrice = Math.max(
                     0,
                     Math.round((subtotal + shippingFee + tax - discount) * 100) / 100
@@ -154,18 +199,44 @@ const orderController = {
                     });
                 }
 
-                const paymentIntent = await stripe.paymentIntents.create({
-                    amount: Math.max(50, Math.round(order.totalPrice * 100)),
-                    currency: "egp",
-                    metadata: {
-                        orderId: order._id.toString(),
-                        userId: req.user._id.toString(),
-                    },
-                });
+                try {
+                    const paymentIntent = await stripe.paymentIntents.create({
+                        amount: Math.max(50, Math.round(order.totalPrice * 100)),
+                        currency: "egp",
+                        metadata: {
+                            orderId: order._id.toString(),
+                            userId: req.user._id.toString(),
+                        },
+                    });
 
-                order.transactionId = paymentIntent.id;
-                await order.save();
-                clientSecret = paymentIntent.client_secret;
+                    order.transactionId = paymentIntent.id;
+                    await order.save();
+                    clientSecret = paymentIntent.client_secret;
+                } catch (stripeError) {
+                    // Compensate atomically: restore stock, restore cart, and remove failed order
+                    await runWithTransaction(async (session) => {
+                        const sessionOpts = session ? { session } : {};
+                        await restoreOrderStock(order.items, sessionOpts);
+                        await Order.deleteOne({ _id: order._id }, sessionOpts);
+                        if (cartSnapshot) {
+                            await Cart.findOneAndUpdate(
+                                { user: req.user._id },
+                                {
+                                    $set: {
+                                        items: cartSnapshot.items,
+                                        ...(cartSnapshot.coupon ? { coupon: cartSnapshot.coupon } : {}),
+                                    },
+                                },
+                                { ...sessionOpts, upsert: true }
+                            );
+                        }
+                    });
+
+                    console.error("Stripe PaymentIntent creation failed:", stripeError.message);
+                    return res.status(502).json({
+                        message: "Failed to initialize Stripe payment. Stock and cart have been restored.",
+                    });
+                }
             }
 
             const emailSent = await notifyEmailSafe(
@@ -271,13 +342,17 @@ const orderController = {
                     throw err;
                 }
 
-                for (const item of existing.items) {
-                    if (item.product) {
-                        await Product.updateOne(
-                            { _id: item.product },
-                            { $inc: { stock: item.quantity } },
-                            sessionOpts
-                        );
+                await restoreOrderStock(existing.items, sessionOpts);
+
+                if (
+                    existing.paymentMethod === "stripe" &&
+                    existing.paymentStatus === "paid" &&
+                    existing.transactionId
+                ) {
+                    const stripe = getStripe();
+                    if (stripe) {
+                        await stripe.refunds.create({ payment_intent: existing.transactionId });
+                        existing.paymentStatus = "refunded";
                     }
                 }
 
@@ -348,13 +423,35 @@ const orderController = {
                 }
             } else if (event.type === "payment_intent.payment_failed") {
                 const pi = event.data.object;
-                const order =
-                    (await Order.findOne({ transactionId: pi.id })) ||
-                    (pi.metadata?.orderId ? await Order.findById(pi.metadata.orderId) : null);
+                const updatedOrder = await runWithTransaction(async (session) => {
+                    const sessionOpts = session ? { session } : {};
+                    const order =
+                        (await Order.findOne({ transactionId: pi.id }, null, sessionOpts).populate(
+                            "user",
+                            "email"
+                        )) ||
+                        (pi.metadata?.orderId
+                            ? await Order.findById(pi.metadata.orderId, null, sessionOpts).populate(
+                                  "user",
+                                  "email"
+                              )
+                            : null);
 
-                if (order) {
+                    if (!order) return null;
+
                     order.paymentStatus = "failed";
-                    await order.save();
+                    // Restore stock atomically only if order was not already cancelled/returned
+                    if (!["cancelled", "returned"].includes(order.status)) {
+                        await restoreOrderStock(order.items, sessionOpts);
+                        order.status = "cancelled";
+                        order.cancelledAt = new Date();
+                    }
+                    await order.save(sessionOpts);
+                    return order;
+                });
+
+                if (updatedOrder) {
+                    await notifyEmailSafe(sendOrderStatusEmail, updatedOrder.user?.email, updatedOrder);
                 }
             } else if (event.type === "charge.refunded") {
                 const charge = event.data.object;
@@ -376,12 +473,22 @@ const orderController = {
 
     // ---------------- ADMIN (from Amina's branch) ----------------
 
-    // GET /api/orders/admin?status=&paymentStatus=&from=&to=&page=&limit=
+    // GET /api/orders/admin?status=&paymentStatus=&from=&to=&startDate=&endDate=&page=&limit=
     getAllOrdersAdmin: async (req, res) => {
         try {
             const { error, value } = adminOrdersQuerySchema.validate(req.query);
             if (error) {
                 return res.status(400).json({ message: error.details[0].message });
+            }
+
+            const fromDate = value.from || value.startDate;
+            const toDate = value.to || value.endDate;
+            const rawToStr = req.query.to || req.query.endDate || "";
+
+            if (fromDate && toDate && toDate < fromDate) {
+                return res.status(400).json({
+                    message: "End date must be greater than or equal to start date",
+                });
             }
 
             const page = value.page || 1;
@@ -391,12 +498,12 @@ const orderController = {
             const filter = {};
             if (value.status) filter.status = value.status;
             if (value.paymentStatus) filter.paymentStatus = value.paymentStatus;
-            if (value.from || value.to) {
+            if (fromDate || toDate) {
                 filter.createdAt = {};
-                if (value.from) filter.createdAt.$gte = value.from;
-                if (value.to) {
-                    const end = new Date(value.to);
-                    if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.to)) {
+                if (fromDate) filter.createdAt.$gte = fromDate;
+                if (toDate) {
+                    const end = new Date(toDate);
+                    if (/^\d{4}-\d{2}-\d{2}$/.test(String(rawToStr).trim())) {
                         end.setUTCHours(23, 59, 59, 999);
                     }
                     filter.createdAt.$lte = end;
@@ -471,23 +578,41 @@ const orderController = {
                     err.statusCode = 400;
                     throw err;
                 }
-                if (existing.status === "cancelled") {
-                    const err = new Error("A cancelled order cannot be changed");
+
+                const allowedNext = ALLOWED_STATUS_TRANSITIONS[existing.status] || [];
+                if (!allowedNext.includes(status)) {
+                    const err = new Error(
+                        `Invalid status transition from "${existing.status}" to "${status}"`
+                    );
                     err.statusCode = 400;
                     throw err;
                 }
 
-                if (status === "cancelled") {
-                    for (const item of existing.items) {
-                        if (item.product) {
-                            await Product.updateOne(
-                                { _id: item.product },
-                                { $inc: { stock: item.quantity } },
-                                sessionOpts
-                            );
+                if (status === "cancelled" || status === "returned") {
+                    await restoreOrderStock(existing.items, sessionOpts);
+                    if (status === "cancelled") {
+                        existing.cancelledAt = new Date();
+                    }
+                    if (
+                        existing.paymentMethod === "stripe" &&
+                        existing.paymentStatus === "paid" &&
+                        existing.transactionId
+                    ) {
+                        const stripe = getStripe();
+                        if (stripe) {
+                            await stripe.refunds.create({ payment_intent: existing.transactionId });
+                            existing.paymentStatus = "refunded";
                         }
                     }
-                    existing.cancelledAt = new Date();
+                }
+
+                if (
+                    status === "delivered" &&
+                    existing.paymentMethod === "cash" &&
+                    existing.paymentStatus === "pending"
+                ) {
+                    existing.paymentStatus = "paid";
+                    existing.paidAt = new Date();
                 }
 
                 existing.status = status;

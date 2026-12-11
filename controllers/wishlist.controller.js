@@ -30,6 +30,9 @@ exports.addToWishlist = async (req, res, next) => {
         if (!product) {
             return res.status(404).json({ message: "Product not found" });
         }
+        if (product.isActive === false) {
+            return res.status(400).json({ message: "This product is currently unavailable" });
+        }
 
         let wishlist = await Wishlist.findOne({ user: req.user._id });
         if (!wishlist) {

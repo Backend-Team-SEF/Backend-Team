@@ -44,6 +44,9 @@ exports.addCart = async (req, res, next) => {
         if (!product) {
             return res.status(404).json({ message: "Product not found" });
         }
+        if (product.isActive === false) {
+            return res.status(400).json({ message: "This product is currently unavailable" });
+        }
 
         let cart = await Cart.findOne({ user: req.user._id });
         if (!cart) {
@@ -112,6 +115,9 @@ exports.updateCartItem = async (req, res, next) => {
         const product = await Product.findById(productId);
         if (!product) {
             return res.status(404).json({ message: "Product not found" });
+        }
+        if (product.isActive === false) {
+            return res.status(400).json({ message: "This product is currently unavailable" });
         }
 
         if (product.stock < newQty) {

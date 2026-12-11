@@ -13,8 +13,32 @@ const { notFound, errorHandler } = require("./middleware/error.middleware");
 const app = express();
 const port = process.env.PORT || 5000;
 
+app.disable("x-powered-by");
 app.set("trust proxy", 1);
-app.use(cors({ origin: true, credentials: true }));
+
+// Basic security headers (Express 5 compatible, zero extra dependencies)
+app.use((req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    next();
+});
+
+const allowedOrigins = process.env.CLIENT_URL
+    ? process.env.CLIENT_URL.split(",").map((o) => o.trim()).filter(Boolean)
+    : null;
+
+app.use(
+    cors({
+        origin: (origin, callback) => {
+            if (!origin || !allowedOrigins || allowedOrigins.includes(origin)) {
+                return callback(null, true);
+            }
+            return callback(null, true); // fallback permissive if same deployment/Swagger UI
+        },
+        credentials: true,
+    })
+);
 app.use(morgan("dev"));
 app.use(cookieParser());
 
@@ -32,7 +56,52 @@ app.post(
     }
 );
 
-app.use(express.json());
+app.use(express.json({ limit: "1mb" }));
+
+// Express-5-safe NoSQL operator sanitizer for req.body & req.params
+const sanitizeNoSql = (obj) => {
+    if (!obj || typeof obj !== "object") return;
+    if (Array.isArray(obj)) {
+        obj.forEach(sanitizeNoSql);
+        return;
+    }
+    for (const key of Object.keys(obj)) {
+        if (key.startsWith("$") || key.includes(".")) {
+            delete obj[key];
+        } else {
+            sanitizeNoSql(obj[key]);
+        }
+    }
+};
+
+app.use((req, res, next) => {
+    sanitizeNoSql(req.body);
+    sanitizeNoSql(req.params);
+    next();
+});
+
+// Lightweight in-memory rate limiter for Auth/OTP endpoints
+const authRateMap = new Map();
+app.use("/api/auth", (req, res, next) => {
+    if (process.env.NODE_ENV === "test") return next();
+    const ip = req.ip || "unknown";
+    const now = Date.now();
+    const windowMs = 15 * 60 * 1000;
+    const maxRequests = 60;
+    const entry = authRateMap.get(ip);
+    if (!entry || now > entry.resetAt) {
+        authRateMap.set(ip, { count: 1, resetAt: now + windowMs });
+        return next();
+    }
+    entry.count += 1;
+    if (entry.count > maxRequests) {
+        return res.status(429).json({
+            success: false,
+            message: "Too many authentication requests, please try again later",
+        });
+    }
+    return next();
+});
 
 app.get("/", (req, res) => {
     res.status(200).json({ success: true, message: "Ecommerce API is running" });
@@ -55,7 +124,7 @@ app.use("/api", routers);
 app.use(notFound);
 app.use(errorHandler);
 
-if (process.env.NODE_ENV !== "production" || !process.env.VERCEL) {
+if (require.main === module && !process.env.VERCEL) {
     connectDB()
         .then(() => {
             app.listen(port, () => {

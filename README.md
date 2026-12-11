@@ -54,12 +54,12 @@ ecommerce-api/
 ├── models/             # Mongoose schemas (User, Product, Order, Cart, Wishlist, OTP)
 ├── controllers/        # Business logic per resource
 ├── routes/             # Express route definitions
-├── validators/         # Joi schemas
-├── middleware/         # auth, role check, upload, validation, error handling
-├── utils/              # asyncHandler, createError, sendEmail, uploadToCloudinary
-├── db/                 # Database connection
-├── app.js              # App entry point
-├── server.js
+├── validation/         # Joi validation schemas
+├── middleware/         # Auth, role check, upload, validation, error handling
+├── utils/              # AppError, sendEmail, uploadToCloudinary
+├── DB/                 # MongoDB connection with serverless caching
+├── docs/               # Swagger OpenAPI spec & Postman collection
+├── index.js            # Express app entry point
 └── vercel.json         # Vercel deployment config
 ```
 
@@ -79,14 +79,14 @@ ecommerce-api/
 - **Spec file:** `docs/swagger.json`
 - **Interactive docs:** served at `/api-docs/`
 
-Authentication across the API is a JWT stored in an HTTP-only `token` cookie, set by `POST /auth/login`.
+Authentication across the API is a JWT stored in an HTTP-only `access_token` cookie (or `Authorization: Bearer <token>` header), set by `POST /api/auth/login`.
 
 ## Business Logic Highlights
 
-- **Order transactions** — `createOrder` and cancellation run inside a single Mongoose session: stock is validated, updated, cart cleared, and order created atomically.
-- **Stock tracking through the cart** — adding, updating, or removing a cart item adjusts product stock immediately.
+- **Order transactions** — `createOrder` and cancellation run inside a single Mongoose session: stock is validated and deducted atomically, cart cleared, and order created.
+- **Live stock validation in the cart** — adding or updating a cart item validates live stock availability, while actual stock deduction happens atomically at order creation (and restores automatically on cancellation, return, or Stripe payment failure).
 - **Image lifecycle** — product images are uploaded to Cloudinary on create, can be selectively added/removed on update, and are cleaned up on product delete.
-- **Stripe webhook** — `payment_intent.succeeded` marks an order paid and confirmed; `payment_intent.payment_failed` marks it failed.
+- **Stripe webhook** — `payment_intent.succeeded` marks an order paid and confirmed; `payment_intent.payment_failed` cancels the order and restores product stock automatically.
 - **Admin dashboard** — built from several aggregation pipelines run in parallel (revenue by period, order counts by status, top products, low-stock warnings).
 
 ## Environment Variables
@@ -95,6 +95,7 @@ Authentication across the API is a JWT stored in an HTTP-only `token` cookie, se
 # Server
 PORT=5000
 NODE_ENV=development
+CLIENT_URL=http://localhost:3000
 
 # Database
 MONGO_URI=mongodb+srv://<user>:<pass>@cluster.mongodb.net/ecommerce

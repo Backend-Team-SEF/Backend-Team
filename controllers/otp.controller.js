@@ -1,6 +1,7 @@
 
 const asyncHandler = require("express-async-handler");
 const crypto = require("node:crypto");
+const bcrypt = require("bcryptjs");
 
 const OTP = require("../models/OTP.model");
 const User = require("../models/User.model");
@@ -39,8 +40,9 @@ const createAndSendOtp = async (email, userData) => {
 
     try {
         const info = await sendOtpEmail(email, otp);
-        console.log("Email sent successfully");
-console.log("Message ID:", info.messageId);
+        if (info?.messageId) {
+            console.log("Email sent successfully. Message ID:", info.messageId);
+        }
     } catch (error) {
         await OTP.deleteOne({ email }).catch(() => {});
         throw error;
@@ -105,14 +107,15 @@ const controller = {
             });
         }
 
+        const hashedPassword = await bcrypt.hash(req.body.password, 8);
         const userData = {
             username: req.body.username,
-            password: req.body.password,
+            password: hashedPassword,
             phone: req.body.phone,
             avatar: req.body.avatar
         };
 
-         await createAndSendOtp(email, userData);
+        await createAndSendOtp(email, userData);
 
         return res.status(200).json({
             success: true,
@@ -197,8 +200,8 @@ const controller = {
 
         const resetToken = await createResetToken(user);
 
-        const resetLink =
-            `${process.env.CLIENT_URL}/reset-password?token=${resetToken}`;
+        const clientUrl = (process.env.CLIENT_URL || "http://localhost:3000").replace(/\/+$/, "");
+        const resetLink = `${clientUrl}/reset-password?token=${resetToken}`;
         try {
             await sendResetPasswordEmail(user.email, resetLink);
         } catch (error) {
@@ -250,6 +253,7 @@ const controller = {
         user.password = newPassword;
         user.resetPasswordToken = undefined;
         user.resetPasswordExpire = undefined;
+        user.tokens = [];
 
         await user.save();
 

@@ -1,6 +1,8 @@
 const mongoose = require("mongoose")
 const bcrypt = require("bcryptjs")
 const User = require("../models/User.model")
+const Cart = require("../models/Cart.model")
+const Wishlist = require("../models/Wishlist.model")
 
 const HIDDEN_FIELDS = "-password -tokens -resetPasswordToken -resetPasswordExpire -__v"
 
@@ -62,19 +64,20 @@ const userController = {
         }
     },
 
-    addUser: async (req, res) => {
+    addUser: async (req, res, next) => {
         try {
-            const { username, email, password, phone, role } = req.body
+            const { username, password, phone, role } = req.body
+            const email = req.body.email.trim().toLowerCase()
 
             const exists = await User.findOne({ email })
             if (exists) {
-                return res.status(409).send({ message: "Email is belonging to anthor user" })
+                return res.status(409).send({ message: "Email already belongs to another user" })
             }
 
             const user = await User.create({ username, email, password, phone, role, isVerified: true })
             res.status(201).send({ message: "User created successfully", data: sanitize(user) })
         } catch (error) {
-            res.status(500).send({ message: error.message })
+            next(error)
         }
     },
 
@@ -124,6 +127,10 @@ const userController = {
             if (!user) {
                 return res.status(404).send({ message: "User not found" })
             }
+            await Promise.allSettled([
+                Cart.deleteOne({ user: id }),
+                Wishlist.deleteOne({ user: id }),
+            ])
             res.status(200).send({ message: "User deleted successfully" })
         } catch (error) {
             res.status(500).send({ message: error.message })
