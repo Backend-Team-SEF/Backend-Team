@@ -107,7 +107,42 @@ app.get("/", (req, res) => {
     res.status(200).json({ success: true, message: "Ecommerce API is running" });
 });
 
-app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
+app.get("/health", (req, res) => {
+    res.status(200).json({ success: true, status: "ok", message: "Ecommerce API is running" });
+});
+
+app.get("/openapi.json", (req, res) => {
+    res.status(200).json(swaggerDocument);
+});
+
+const SWAGGER_CDN = "https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.17.14";
+app.get(["/api-docs", "/api-docs/"], (req, res) => {
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.status(200).send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Ecommerce API - Swagger UI</title>
+  <link rel="stylesheet" href="${SWAGGER_CDN}/swagger-ui.min.css" />
+  <style>body { margin: 0; background: #fafafa; }</style>
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="${SWAGGER_CDN}/swagger-ui-bundle.min.js"></script>
+  <script src="${SWAGGER_CDN}/swagger-ui-standalone-preset.min.js"></script>
+  <script>
+    window.onload = function () {
+      window.ui = SwaggerUIBundle({
+        url: "/openapi.json",
+        dom_id: "#swagger-ui",
+        presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
+        layout: "StandaloneLayout",
+      });
+    };
+  </script>
+</body>
+</html>`);
+});
 
 // Ensure DB connection is ready on every serverless request (Vercel-safe)
 app.use("/api", async (req, res, next) => {
